@@ -254,6 +254,7 @@ def read_cloud_rows(ws, rules: dict, db_node: str, annotations: dict | None = No
             continue
         if not any(r):
             continue
+        r = tuple(r) + (None,) * max(0, 9 - len(r))
         if has_tag_col:
             name = str(r[1] or "")
             node, category, rel_path, ext, raw_size, strategy = r[3], r[4], str(r[5] or ""), r[6], r[7], r[8]
@@ -315,8 +316,11 @@ def write_table_sheet(ws, items, enable_filter=True):
             item["strategy"],
         ])
 
-    if enable_filter and len(items) > 0:
-        ws.auto_filter.ref = f"A1:I{len(items) + 1}"
+        for cell in ws[idx + 1]:
+            if isinstance(cell.value, str):
+                cell.data_type = "s"
+
+    ws.auto_filter.ref = f"A1:I{len(items) + 1}" if enable_filter and items else None
 
     ws.freeze_panes = "A2"
     widths = [8, 48, 28, 18, 22, 55, 10, 14, 34]
@@ -324,10 +328,32 @@ def write_table_sheet(ws, items, enable_filter=True):
         ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
 
 
+LEDGER_SHEET = "🌟 全网总检索台账"
+LOCAL_SHEET = "💾 Seagate移动硬盘冷库"
+DASHBOARD_SHEET = "📊 综合看板与多端统计"
 CLOUD_SHEETS = {
     "阿里云盘": "☁️ 阿里云盘·移动阅读库",
     "夸克与百度": "⚡ 夸克与百度云端中转库",
 }
+
+
+
+def create_catalog_workbook(openpyxl):
+    wb = openpyxl.Workbook()
+    wb.active.title = LEDGER_SHEET
+    for name in (LOCAL_SHEET, *CLOUD_SHEETS.values()):
+        wb.create_sheet(name)
+    dashboard = wb.create_sheet(DASHBOARD_SHEET)
+    dashboard["A1"] = "电子书馆藏统计"
+    dashboard["A3"], dashboard["C3"], dashboard["E3"] = "书目总数", "容量", "更新日期"
+    dashboard["A6"], dashboard["B6"], dashboard["C6"] = "来源", "册数", "占比"
+    for row, label in enumerate(("本地馆藏", *CLOUD_SHEETS), 7):
+        dashboard.cell(row, 1, label)
+    for row, label in enumerate(("中图法标准大库", "核心专题", "大套书与丛书", "专题云端备份", "云端待抓取"), 14):
+        dashboard.cell(row, 1, label)
+    for row, label in enumerate(("PDF", "EPUB", "MOBI", "AZW", "AZW3", "TXT", "MD", "DJVU", "DOCX"), 23):
+        dashboard.cell(row, 1, label)
+    return wb
 
 
 def update_excel(wb, seagate_items, cloud_items, rules, destination):
@@ -339,8 +365,8 @@ def update_excel(wb, seagate_items, cloud_items, rules, destination):
     ali_items = [item for item in cloud_items if item["db_node"] == "阿里云盘"]
     quark_items = [item for item in cloud_items if item["db_node"] == "夸克与百度"]
 
-    write_table_sheet(wb["🌟 全网总检索台账"], all_items)
-    write_table_sheet(wb["💾 Seagate移动硬盘冷库"], seagate_items)
+    write_table_sheet(wb[LEDGER_SHEET], all_items)
+    write_table_sheet(wb[LOCAL_SHEET], seagate_items)
     write_table_sheet(wb["☁️ 阿里云盘·移动阅读库"], ali_items)
     write_table_sheet(wb["⚡ 夸克与百度云端中转库"], quark_items)
 
@@ -355,7 +381,7 @@ def update_excel(wb, seagate_items, cloud_items, rules, destination):
         ws_topic = wb.create_sheet(new_topic_name)
     write_table_sheet(ws_topic, topic_items)
 
-    ws_dash = wb["📊 综合看板与多端统计"]
+    ws_dash = wb[DASHBOARD_SHEET]
     total_cnt = len(all_items)
     total_gb = round(sum(x["size_mb"] for x in all_items) / 1024.0, 2)
     pct = lambda n: f"{round(n / total_cnt * 100, 2)}%" if total_cnt else "0%"
@@ -401,7 +427,7 @@ def update_excel(wb, seagate_items, cloud_items, rules, destination):
     ws_dash["A34"], ws_dash["B34"], ws_dash["C34"] = "标签名称", "命中册数", "占全库比"
     r_idx = 35
     for t_name, cnt in tag_counts.most_common():
-        ws_dash.cell(r_idx, 1, t_name)
+        ws_dash.cell(r_idx, 1, t_name).data_type = "s"
         ws_dash.cell(r_idx, 2, cnt)
         ws_dash.cell(r_idx, 3, pct(cnt))
         r_idx += 1
@@ -537,28 +563,39 @@ def save_workbook_and_commit(conn, wb, hdd_items, cloud_items, rules, identity, 
     committed = False
     published = False
     try:
-        shutil.copy2(target, original)
+        if identity is not None:
+            shutil.copy2(target, original)
         update_excel(wb, hdd_items, cloud_items, rules, candidate)
-        shutil.copystat(target, candidate)
-        os.utime(candidate, None)
+        if identity is not None:
+            shutil.copystat(target, candidate)
+            os.utime(candidate, None)
         with candidate.open("rb") as file:
             os.fsync(file.fileno())
         if volume_identity(SEAGATE) != mounted:
             raise OSError("移动硬盘在生成 Excel 期间断开或换盘，刷新中止")
-        if workbook_identity(target) != identity or target.with_name(f"~${target.name}").exists():
-            raise OSError("Excel 总表正在编辑或在刷新期间发生更改，请关闭工作簿后重试")
+        if target.with_name(f"~${target.name}").exists():
+            raise OSError("Excel 总表正在编辑，请关闭工作簿后重试")
         if target.parent.stat().st_dev != candidate.stat().st_dev:
-            raise OSError("Excel 总表与本地暂存目录不在同一文件系统，无法安全替换")
-        with original.open("rb") as file:
-            os.fsync(file.fileno())
-        os.replace(candidate, target)
+            raise OSError("Excel 总表与本地暂存目录不在同一文件系统，无法安全写入")
+        if identity is None:
+            # Publish only if nobody created the workbook while it was being built.
+            os.link(candidate, target)
+        else:
+            if workbook_identity(target) != identity:
+                raise OSError("Excel 总表在刷新期间发生更改，请关闭工作簿后重试")
+            with original.open("rb") as file:
+                os.fsync(file.fileno())
+            os.replace(candidate, target)
         published = True
         published_identity = workbook_identity(target)
         try:
             conn.commit()
         except Exception:
             if workbook_identity(target) == published_identity:
-                os.replace(original, target)
+                if identity is None:
+                    target.unlink()
+                else:
+                    os.replace(original, target)
                 published = False
             raise
         committed = True
@@ -582,15 +619,29 @@ def run_full_refresh(sync_excel: bool = True) -> dict:
         hdd_items = scanned + list(prev_hdd.values())
 
         workbook = None
+        identity = None
+        excel_status = "skipped"
         try:
-            synced = sync_excel and os.path.lexists(EXCEL_PATH)
-            if synced:
-                import openpyxl
-
-                identity = workbook_identity(EXCEL_PATH)
-                if EXCEL_PATH.with_name(f"~${EXCEL_PATH.name}").exists():
-                    raise OSError("Excel 总表正在编辑，请关闭工作簿后重试")
-                workbook = openpyxl.load_workbook(EXCEL_PATH)
+            if sync_excel:
+                try:
+                    import openpyxl
+                except ImportError:
+                    excel_status = "missing_dependency"
+                else:
+                    if EXCEL_PATH.with_name(f"~${EXCEL_PATH.name}").exists():
+                        raise OSError("Excel 总表正在编辑，请关闭工作簿后重试")
+                    if os.path.lexists(EXCEL_PATH):
+                        identity = workbook_identity(EXCEL_PATH)
+                        workbook = openpyxl.load_workbook(EXCEL_PATH)
+                        excel_status = "updated"
+                    else:
+                        workbook = create_catalog_workbook(openpyxl)
+                        excel_status = "created"
+            if identity is not None:
+                required_sheets = {LEDGER_SHEET, LOCAL_SHEET, DASHBOARD_SHEET, *CLOUD_SHEETS.values()}
+                missing = required_sheets.difference(workbook.sheetnames)
+                if missing:
+                    raise ValueError("现有 Excel 不是兼容的总表，缺少工作表：" + "、".join(sorted(missing)))
                 workbook_paths = set()
                 for node, sheet in CLOUD_SHEETS.items():
                     for item in read_cloud_rows(workbook[sheet], rules, node, annotations):
@@ -616,7 +667,8 @@ def run_full_refresh(sync_excel: bool = True) -> dict:
         "total": len(items), "seagate": len(scanned), "retained_missing_hdd": len(prev_hdd),
         "topic_tagged": sum(bool(topics.intersection(item["tag_list"])) for item in items),
         "size_gb": round(sum(item["size_mb"] for item in items) / 1024.0, 2),
-        "sqlite": total_db, "excel_synced": synced, "tag_counts": dict(counts.most_common()),
+        "sqlite": total_db, "excel_synced": excel_status in {"created", "updated"},
+        "excel_status": excel_status, "tag_counts": dict(counts.most_common()),
     }
 
 

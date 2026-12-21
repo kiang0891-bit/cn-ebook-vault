@@ -60,6 +60,12 @@ cn-ebook-vault/
   - `pip install opencc-python-reimplemented`：跨平台精准繁简互通搜索
   - `pip install rapidocr_onnxruntime pymupdf`：Windows/Linux 扫描版 PDF 封面 OCR（macOS 自动使用系统原生 Vision，无需安装）
 
+## Excel 总表与封面 OCR
+
+安装 `openpyxl` 后，点击「刷新总目」会按 `config.json` 中的 `excel_path` 生成或同步总表。请把个人笔记放在单独的工作表，同步前关闭 Excel 或 WPS。未安装此依赖时，仍可刷新 SQLite 馆藏索引。
+
+macOS 的「OCR 识别书名」可用 Vision 识别没有文字层的扫描版 PDF。识别结果会作为建议填入重命名框，核对后再决定是否改名。
+
 ## 安装 AI Skill
 
 保留完整仓库在本地。在支持 Agent Skills 的客户端中，将

@@ -1258,21 +1258,17 @@ def api_catalog_refresh(body: dict) -> dict:
         if not volume_is_mounted(SEAGATE):
             return {"ok": False, "message": "外接硬盘未挂载，可以先使用“仅重算标签”"}
 
-        try:
-            import openpyxl  # noqa: F401
-            cmd = [sys.executable, "-B", str(APP_DIR / "refresh_catalog.py"), "--json"]
-        except ImportError:
-            if shutil.which("uv"):
-                cmd = ["uv", "run", "--no-project", "--with", "openpyxl", "--python", sys.executable,
-                       "python", "-B", str(APP_DIR / "refresh_catalog.py"), "--json"]
-            else:
-                cmd = [sys.executable, "-B", str(APP_DIR / "refresh_catalog.py"), "--json"]
+        cmd = [sys.executable, "-B", str(APP_DIR / "refresh_catalog.py"), "--json"]
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
             err = (res.stderr or res.stdout or "刷新失败").strip()
             return {"ok": False, "message": f"刷新失败：{err.splitlines()[-1]}"}
         stats = json.loads(res.stdout.strip())
-    message = "移动硬盘扫描完成，SQLite 与桌面 Excel 总表已同步" if stats["excel_synced"] else "移动硬盘扫描完成，已更新 SQLite。未找到现有 Excel 总表"
+    message = {
+        "created": "馆藏扫描完成，已更新 SQLite 并生成 Excel 总表",
+        "updated": "馆藏扫描完成，SQLite 与 Excel 总表已同步",
+        "missing_dependency": "馆藏扫描完成，已更新 SQLite。安装 openpyxl 后即可生成或同步 Excel 总表",
+    }.get(stats["excel_status"], "馆藏扫描完成，已更新 SQLite")
     if stats["retained_missing_hdd"]:
         message += f"。保留 {stats['retained_missing_hdd']} 条本次未找到的书目"
     return {"ok": True, "mode": mode, "stats": stats, "output": res.stdout.strip(), "message": message}
