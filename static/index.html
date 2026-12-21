@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>个人电子图书馆控制台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Top Global Navigation & Hardware Status Strip -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">書</div>
+      <div>
+        <div class="brand-title">个人电子图书馆控制台</div>
+        <div class="brand-sub" id="topSubStats">正在载入馆藏总账...</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist" aria-label="控制台功能">
+      <button class="nav-tab active" id="tab-library" data-tab="library" role="tab" aria-controls="view-library" aria-selected="true" tabindex="0">📚 馆藏检索与阅读</button>
+      <button class="nav-tab" id="tab-ingest" data-tab="ingest" role="tab" aria-controls="view-ingest" aria-selected="false" tabindex="-1">📥 新书查重与入库</button>
+      <button class="nav-tab" id="tab-tags" data-tab="tags" role="tab" aria-controls="view-tags" aria-selected="false" tabindex="-1">🏷️ 标签体系与词典</button>
+      <button class="nav-tab" id="tab-dashboard" data-tab="dashboard" role="tab" aria-controls="view-dashboard" aria-selected="false" tabindex="-1">🩺 全库看板与体检</button>
+    </nav>
+
+    <div class="hw-strip">
+      <button type="button" class="hw-pill" id="pillSeagate" title="点击打开外接硬盘电子书大库">
+        <span class="dot" id="dotSeagate"></span>
+        <span id="txtSeagate">硬盘检测中</span>
+      </button>
+      <button type="button" class="hw-pill" id="pillMdVault" title="点击打开本地 Markdown 电子书库">
+        <span class="dot online"></span>
+        <span id="txtMdVault">MD 书库</span>
+      </button>
+      <button type="button" class="hw-pill" id="pillCards" title="点击打开 Obsidian 读书卡片目录">
+        <span>🗂️ 读书卡片</span>
+      </button>
+      <button type="button" class="hw-pill" id="pillExcel" title="点击打开桌面 Excel 总控大表">
+        <span>📊 Excel 总表</span>
+      </button>
+      <button type="button" class="hw-pill" id="pillGuide" title="查看功能入口说明与使用提示">
+        <span>❓ 功能导览</span>
+      </button>
+      <button class="btn btn-primary btn-xs" id="btnQuickSync" title="扫描硬盘并同步 SQLite 与桌面 Excel">
+        🔄 刷新总目
+      </button>
+    </div>
+  </header>
+  <div class="operation-status" id="operationStatus" role="status" hidden></div>
+
+  <!-- ==================== TAB 1: LIBRARY SEARCH & READING ==================== -->
+  <section class="view-panel active" id="view-library" role="tabpanel" aria-labelledby="tab-library">
+    <aside class="sidebar" id="librarySidebar" aria-label="馆藏筛选">
+      <div class="side-section">
+        <div class="side-heading">快捷视图</div>
+        <button type="button" class="side-item active" data-quick="all">
+          <span>📚 全网全部馆藏</span>
+          <span class="side-count" id="cntAll">0</span>
+        </button>
+        <button type="button" class="side-item" data-quick="starred">
+          <span>⭐ 星标重点文献</span>
+          <span class="side-count" id="cntStarred">0</span>
+        </button>
+        <button type="button" class="side-item" data-quick="reading">
+          <span>📖 在读 / 待读清单</span>
+          <span class="side-count" id="cntReading">0</span>
+        </button>
+        <button type="button" class="side-item" data-quick="md">
+          <span>📝 已转 Markdown 直读</span>
+          <span class="side-count" id="cntMd">0</span>
+        </button>
+        <button type="button" class="side-item" data-quick="untagged">
+          <span>⚪ 暂无标签书目</span>
+          <span class="side-count" id="cntUntagged">-</span>
+        </button>
+      </div>
+
+      <div class="side-section">
+        <div class="side-heading">物理与云端节点</div>
+        <button type="button" class="side-item" data-node="all">
+          <span>🌐 全部节点汇总</span>
+          <span class="side-count" id="cntNodeAll">0</span>
+        </button>
+        <button type="button" class="side-item" data-node="HDD">
+          <span id="lblNodeHdd">💾 外接硬盘大库</span>
+          <span class="side-count" id="cntNodeHdd">0</span>
+        </button>
+        <button type="button" class="side-item" data-node="阿里云盘">
+          <span>☁️ 阿里云盘阅读库</span>
+          <span class="side-count" id="cntNodeAli">0</span>
+        </button>
+        <button type="button" class="side-item" data-node="夸克与百度">
+          <span>⚡ 夸克与百度中转</span>
+          <span class="side-count" id="cntNodeQuark">0</span>
+        </button>
+      </div>
+
+      <div class="side-section">
+        <div class="side-heading">
+          <span>中图法与馆藏目录</span>
+          <button class="btn btn-xs" id="btnClearCat" style="display:none;padding:1px 6px;font-size:11px;">重置</button>
+        </div>
+        <div id="categoryTree"></div>
+      </div>
+
+      <div class="side-section">
+        <div class="side-heading">文件格式</div>
+        <div class="format-chips" id="formatChips"></div>
+      </div>
+    </aside>
+
+    <main class="main-col">
+      <!-- Search & Tag Matrix Card -->
+      <div class="search-card">
+        <div class="search-row">
+          <button type="button" class="btn sidebar-toggle" id="btnSidebarFilters" aria-controls="librarySidebar" aria-expanded="false">目录与格式筛选</button>
+          <div class="search-input-wrap">
+            <span class="search-icon">🔍</span>
+            <input
+              type="text"
+              id="searchInput"
+              aria-label="馆藏检索关键词"
+              class="search-input"
+              placeholder="输入书名、目录或批注关键词（按 / 聚焦，空格多词联查，支持 -排除词，如：满洲 -画报）..."
+            />
+            <button class="search-clear" id="btnClearSearch" title="清空关键词">✕</button>
+          </div>
+
+          <select id="readingStatusFilter" aria-label="按阅读状态筛选" class="select-input" title="按阅读状态筛选">
+            <option value="">阅读状态：全部</option>
+            <option value="active">📚 在读 / 待读</option>
+            <option value="want">📌 待读</option>
+            <option value="reading">📖 在读</option>
+            <option value="done">✅ 已读</option>
+          </select>
+
+          <select id="sortSelect" aria-label="排序方式" class="select-input" title="排序方式">
+            <option value="title_asc">排序：书名 A → Z</option>
+            <option value="id_desc">排序：最新入库优先</option>
+            <option value="size_desc">排序：体积从大到小</option>
+            <option value="size_asc">排序：体积从小到大</option>
+            <option value="category_asc">排序：按中图法目录</option>
+          </select>
+
+          <button class="btn" id="btnToggleTags" aria-expanded="true" aria-controls="tagMatrixPanel">🏷️ 收起标签台</button>
+          <button class="btn" id="btnResetAll">重置全部筛选</button>
+        </div>
+
+        <!-- Dynamic One-Click Tag Presets -->
+        <div class="preset-bar" id="quickTagPresets">
+          <span class="preset-label">⚡ 高频标签直达：</span>
+        </div>
+
+        <!-- Multi-dimensional Tri-State Tag Matrix -->
+        <div class="tag-matrix" id="tagMatrixPanel">
+          <div class="tag-matrix-header">
+            <span>
+              💡 <strong>三态交叉筛选</strong>：单击标签 = <strong style="color:var(--primary)">+ 必含</strong> ｜ 再次单击 = <strong style="color:var(--danger)">− 排除</strong> ｜ 第三次单击 = 取消
+            </span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span>多标签关系：</span>
+              <select id="tagModeSelect" aria-label="多标签匹配关系" class="select-input" style="padding:2px 8px;font-size:12px;">
+                <option value="and">同时满足 (AND 交集)</option>
+                <option value="or">任一满足 (OR 并集)</option>
+              </select>
+            </div>
+          </div>
+          <div id="tagMatrixRows"></div>
+        </div>
+      </div>
+
+      <!-- Active Filter Bar & Result Count -->
+      <div class="results-bar">
+        <div id="resultsSummary" role="status">共检索到 0 册图书</div>
+        <div id="activeFilterPills" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+
+      <section class="batch-bar" id="batchBar" aria-label="书目批量操作" hidden>
+        <div class="batch-summary">
+          <span id="selectionSummary" aria-live="polite"></span>
+          <button class="btn btn-xs" id="btnClearSelection">清空选择</button>
+        </div>
+        <fieldset class="batch-actions" id="batchActions">
+          <div class="batch-action">
+            <label class="compact-field">追加标签
+              <input type="text" class="text-input" id="batchTags" placeholder="逗号分隔" />
+            </label>
+            <label class="compact-field">阅读状态
+              <select class="select-input" id="batchStatus">
+                <option value="keep">保留原状态</option>
+                <option value="">清除阅读状态</option>
+                <option value="want">待读</option>
+                <option value="reading">在读</option>
+                <option value="done">已读</option>
+              </select>
+            </label>
+            <button class="btn btn-primary" id="btnBatchAnnotate">批量保存</button>
+          </div>
+          <div class="batch-action">
+            <label class="compact-field">移库目录
+              <select class="select-input" id="batchTarget"></select>
+            </label>
+            <button class="btn" id="btnBatchRelocate">移动选中书目</button>
+          </div>
+        </fieldset>
+        <p class="operation-feedback" id="batchFeedback" role="status"></p>
+      </section>
+
+      <!-- High-Density Book Table -->
+      <div class="table-card">
+        <div class="table-scroll scroll-region" role="region" aria-label="馆藏检索结果" tabindex="0">
+          <table class="book-table">
+            <thead>
+              <tr>
+                <th scope="col" class="check-cell"><input type="checkbox" id="chkBookPage" aria-label="选择本页所有书目" /></th>
+                <th scope="col" style="width:40px;text-align:center;" aria-label="星标">★</th>
+                <th scope="col">书名 / 物理归档路径</th>
+                <th scope="col" style="width:230px;">多维标签（点击可累加筛选）</th>
+                <th scope="col" style="width:92px;text-align:right;">体积</th>
+                <th scope="col" style="width:248px;text-align:right;">直连操作</th>
+              </tr>
+            </thead>
+            <tbody id="bookTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <div>
+            每页显示
+            <select id="pageSizeSelect" aria-label="每页显示册数" class="select-input" style="padding:2px 6px;font-size:12px;">
+              <option value="50">50 册</option>
+              <option value="100">100 册</option>
+              <option value="200">200 册</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button class="btn btn-xs" id="btnPrevPage">← 上一页</button>
+            <span id="pageIndicator">第 1 / 1 页</span>
+            <button class="btn btn-xs" id="btnNextPage">下一页 →</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ==================== TAB 2: SMART INGEST & DEDUPLICATION ==================== -->
+  <section class="view-panel" id="view-ingest" role="tabpanel" aria-labelledby="tab-ingest">
+    <div class="page-scroll">
+      <div class="page-container">
+        <div class="card">
+          <div class="card-title">
+            <span>📥 新书智能扫描、全库查重与一键归档工作台</span>
+          </div>
+          <div class="card-desc">
+            自动递归扫描待整理文件夹，剥离 Z-Library / 超星号 / 豆瓣评分等杂质水印，与全库馆藏比对查重（支持繁简互通），并智能推荐《中图法》归档目录与预测标签。
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <input
+              type="text"
+              id="ingestDirInput"
+              aria-label="待扫描的文件夹或电子书路径"
+              class="text-input ingest-path"
+              value="~/Downloads"
+              placeholder="输入待扫描的文件夹或电子书完整路径..."
+            />
+            <button class="btn" id="btnPickFolder">📂 浏览选择文件夹...</button>
+            <button class="btn btn-primary" id="btnScanIngest">🔍 开始扫描与全库查重</button>
+          </div>
+        </div>
+
+        <div class="card" id="ingestResultCard" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+            <div>
+              <div class="card-title" id="ingestSummaryTitle">扫描结果</div>
+              <div style="font-size:12.5px;color:var(--text-secondary);" id="ingestSummarySub"></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+              <label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;">
+                <input type="checkbox" id="chkQuarantineSkippedDups" />
+                <span>将未勾选的疑似重复文件移入隔离区</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;">
+                <input type="checkbox" id="chkSyncExcelAfterIngest" checked />
+                <span>入库后同步刷新桌面 Excel 总表</span>
+              </label>
+              <button class="btn btn-xs" id="btnSelectAllNew">仅勾选全新书目</button>
+              <label><input type="checkbox" id="chkMoveIngestOriginals"> 归档成功后移除原位置的文件</label>
+              <button class="btn btn-accent" id="btnExecuteIngest">🚀 归档选中书目</button>
+            </div>
+          </div>
+
+          <details class="operation-feedback" id="ingestReport" hidden>
+            <summary id="ingestReportTitle"></summary>
+            <ul id="ingestReportErrors"></ul>
+          </details>
+          <div class="scroll-region" role="region" aria-label="待入库文件" tabindex="0">
+            <table class="book-table">
+              <thead>
+                <tr>
+                  <th style="width:38px;"><input type="checkbox" id="chkIngestToggleAll" aria-label="勾选全部候选文件" /></th>
+                  <th style="width:96px;">查重状态</th>
+                  <th>清洗后标准书名（可直接修改） / 原文件名</th>
+                  <th style="width:280px;">目标中图法归档目录</th>
+                  <th style="width:170px;">预测标签</th>
+                  <th style="width:82px;text-align:right;">大小</th>
+                </tr>
+              </thead>
+              <tbody id="ingestTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: TAG SYSTEM & DICTIONARY ==================== -->
+  <section class="view-panel" id="view-tags" role="tabpanel" aria-labelledby="tab-tags">
+    <div class="page-scroll">
+      <div class="page-container">
+        <div class="card">
+          <div class="card-title">
+            <span>🏷️ 可持续多维标签词典与防误标调优中心</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn" id="btnExportTagRules" title="将当前词典导出为 JSON 文件备份或分享">📤 导出词典</button>
+              <button class="btn" id="btnImportTagRules" title="导入他人分享或之前备份的 JSON 词典">📥 导入词典</button>
+              <input type="file" id="inpImportTagFile" accept=".json,application/json" hidden />
+              <button class="btn" id="btnNewTag">＋ 新增专题/辅助标签</button>
+              <button class="btn btn-primary" id="btnSaveTagRules">💾 保存词典并极速重算全库标签</button>
+            </div>
+          </div>
+          <div class="card-desc">
+            践行“物理总库 100% 统一按中图法存放，专题按标签动态聚合”。随时可新增、删除或编辑标签；也可以一键合并/切换下方预设词典包，遇到误标只需填入“排除关键词”即可精准剥离。
+          </div>
+
+          <!-- Tag Dictionary Presets Picker -->
+          <div style="margin-bottom:16px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt);">
+            <div style="font-size:13px;font-weight:700;margin-bottom:8px;">📦 预设标签词典包（可一键「合并追加」保留自定义标签，或「整体切换」）</div>
+            <div id="tagPresetsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;"></div>
+          </div>
+
+          <div class="split-2">
+            <div style="border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--surface-alt);max-height:68vh;overflow-y:auto;" id="tagRuleList"></div>
+
+            <div style="border:1px solid var(--border);border-radius:8px;padding:16px;background:var(--surface);" id="tagRuleEditor">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 id="editTagNameTitle" style="font-size:16px;">选择左侧标签进行编辑</h3>
+                <button class="btn btn-danger btn-xs" id="btnDeleteTag" style="display:none;">删除此标签</button>
+              </div>
+
+              <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label" for="editTagDim">所属正交维度</label>
+                <select id="editTagDim" class="select-input">
+                  <option value="核心研究专题">核心研究专题（如：东北、西藏、环境史、企业文化）</option>
+                  <option value="文献载体与体裁">文献载体与体裁（如：地方志、地图、档案史料、图册）</option>
+                  <option value="时代与学科">时代与学科（如：民国、晚清、明清、哲学、AI）</option>
+                </select>
+              </div>
+
+              <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label" for="editTagKeywords">书名匹配关键词（逗号、顿号或换行分隔，命中任一即打标）</label>
+                <textarea id="editTagKeywords" class="textarea-input" placeholder="例如：东北, 满洲, 满铁, 关东, 盛京..."></textarea>
+              </div>
+
+              <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label" for="editTagPathKeywords">目录路径匹配关键词（逗号分隔，路径包含即打标）</label>
+                <input type="text" id="editTagPathKeywords" class="text-input" placeholder="例如：东北, 满铁" />
+              </div>
+
+              <div class="form-group" style="margin-bottom:14px;">
+                <label class="form-label" for="editTagExcludeKeywords" style="color:var(--danger);">🛡️ 排除关键词（防误标黑名单：书名或路径含以下词时强制不打此标签）</label>
+                <input type="text" id="editTagExcludeKeywords" class="text-input" placeholder="例如：纯粹理性批判, 实践理性批判, 安东尼" />
+              </div>
+
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+                <button class="btn" id="btnPreviewTag">🔬 实时试算命中书目（不落盘预览）</button>
+                <span id="tagPreviewStats" style="font-size:12.5px;color:var(--text-secondary);"></span>
+              </div>
+
+              <div id="tagPreviewBox" style="max-height:280px;overflow-y:auto;border-top:1px solid var(--border);padding-top:10px;font-size:12.5px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: DASHBOARD & DUPLICATE AUDIT ==================== -->
+  <section class="view-panel" id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+    <div class="page-scroll">
+      <div class="page-container">
+        <div class="grid-4" id="dashTopCards"></div>
+
+        <div class="split-2 dashboard-panels">
+          <div class="card">
+            <div class="card-title">📂 馆藏目录与中图法容量分布</div>
+            <div class="card-desc">点击任意分类可直接跳转至检索列表</div>
+            <div id="dashCatBars"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">🏷️ 多维标签命中统计与快捷操作</div>
+            <div class="card-desc">支持随时触发全库重算或打开各物理存储节点</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+              <button class="btn btn-primary btn-xs" id="btnDashFullRefresh">🔄 扫描移动硬盘 + 同步桌面 Excel</button>
+              <button class="btn btn-xs" id="btnDashTagsOnly">⚡ 仅重算 SQLite 标签</button>
+              <button class="btn btn-xs" id="btnOpenQuarantine">🗑️ 打开硬盘 99_待清理与隔离区</button>
+            </div>
+            <div id="dashTagBars"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>🩺 移动硬盘馆内疑似重复文献体检</span>
+            <button class="btn btn-primary btn-xs" id="btnRunDupAudit">🔍 立即扫描馆内重复书目</button>
+          </div>
+          <div class="card-desc">
+            智能识别硬盘中历史遗留的同名/不同后缀重复副本（自动避开“第1期/第2期、上册/下册”等多卷套书）。支持一键在访达中定位比对，或安全移入硬盘 `99_待清理与隔离区`（绝不直接物理销毁）。
+          </div>
+          <div id="dupAuditResult">
+            <div style="color:var(--text-muted);font-size:13px;">点击右上角「立即扫描馆内重复书目」即可开始体检。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== RIGHT BOOK DETAIL & EDIT DRAWER ==================== -->
+  <dialog class="drawer" id="bookDrawer" aria-labelledby="drTitle" aria-describedby="drPath">
+    <div class="drawer-header">
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:15px;font-weight:700;word-break:break-word;" id="drTitle">书名</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;word-break:break-all;" id="drPath">路径</div>
+      </div>
+      <button class="btn btn-xs" id="btnCloseDrawer" autofocus>✕ 关闭</button>
+    </div>
+
+    <div class="drawer-navigation" aria-label="相邻书目">
+      <button class="btn btn-xs" id="drPrevBook" aria-keyshortcuts="ArrowLeft">← 上一本</button>
+      <span id="drBookPosition"></span>
+      <button class="btn btn-xs" id="drNextBook" aria-keyshortcuts="ArrowRight">下一本 →</button>
+    </div>
+    <fieldset class="drawer-body" id="drawerFields">
+      <!-- Direct Physical Actions -->
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary" id="drBtnOpen">📖 打开原书阅读</button>
+        <button class="btn" id="drBtnReveal">📂 定位文件</button>
+        <button class="btn btn-accent" id="drBtnMd">⚡ 转为 Markdown</button>
+        <button class="btn" id="drBtnCard">🗂️ 生成读书卡片</button>
+        <button class="btn" id="drBtnKindle">📱 发往 Kindle</button>
+      </div>
+
+      <!-- Star & Reading Status -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--surface-alt);padding:12px;border-radius:8px;border:1px solid var(--border);">
+        <div class="form-group">
+          <label class="form-label">重点收藏星标</label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;padding-top:4px;">
+            <input type="checkbox" id="drStarred" />
+            <span>⭐ 标记为核心重点书目</span>
+          </label>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="drStatus">阅读与利用进度</label>
+          <select id="drStatus" class="select-input">
+            <option value="">未标记</option>
+            <option value="want">📌 待读计划</option>
+            <option value="reading">📖 正在研读</option>
+            <option value="done">✅ 已读 / 已摘录</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Per-book Tag Fine-tuning -->
+      <div class="form-group">
+        <label class="form-label">当前生效标签（点击标签右侧 × 可单独屏蔽本书误标）</label>
+        <div id="drEffectiveTags" style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 0;"></div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="drCustomTags">本书手工追加标签（逗号分隔，重扫硬盘不会丢失）</label>
+        <input type="text" id="drCustomTags" class="text-input" placeholder="例如：核心史料, 第一章引用, 满铁重点" />
+      </div>
+
+      <div class="form-group" id="drExcludedWrap" style="display:none;">
+        <label class="form-label">已单独屏蔽的误标标签（点击可恢复）</label>
+        <div id="drExcludedTags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+
+      <!-- Research Notes -->
+      <div class="form-group">
+        <label class="form-label" for="drNotes">研究批注 / 写作引用备忘（支持在主搜索框直接检索）</label>
+        <textarea id="drNotes" class="textarea-input" placeholder="记录本书核心论点、重点章节页码或拟用于哪篇书稿..."></textarea>
+      </div>
+
+      <button class="btn btn-primary" id="drBtnSaveMeta">💾 保存星标、标签与研究批注</button>
+
+      <!-- Physical File Rename & Category Move -->
+      <div style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;" id="drRelocateSection">
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px;">🛠️ 物理文件重命名与移库（同步修改移动硬盘文件）</div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label class="form-label" for="drRenameInput">标准文件名（不含扩展名）</label>
+          <div style="display:flex;gap:6px;">
+            <input type="text" id="drRenameInput" class="text-input" style="flex:1;" />
+            <button type="button" class="btn btn-xs" id="drBtnOcrTitle" title="扫描 PDF 封面/前 3 页自动提取中文书名并填入左侧框（需确认后才会改名）">🔎 OCR 识别书名</button>
+          </div>
+          <div id="drOcrHint" style="font-size:11.5px;color:var(--text-secondary);margin-top:4px;" hidden></div>
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label class="form-label" for="drTargetDirSelect">归属中图法目录</label>
+          <select id="drTargetDirSelect" class="select-input"></select>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <button class="btn" id="drBtnRelocate">📂 执行重命名 / 移动目录</button>
+          <button class="btn btn-danger btn-xs" id="drBtnQuarantine" title="移入移动硬盘 99_待清理与隔离区">移入隔离区</button>
+        </div>
+      </div>
+    </fieldset>
+    <div id="drawerStatus" class="operation-status" role="status" hidden></div>
+    <div class="toast-wrap" id="drawerToastWrap" role="status" aria-live="polite"></div>
+  </dialog>
+
+  <!-- ==================== QUICK GUIDE MODAL ==================== -->
+  <dialog class="drawer" id="guideDialog" aria-labelledby="guideTitle" style="max-width:680px;width:92vw;">
+    <div class="drawer-header">
+      <div style="font-size:16px;font-weight:700;" id="guideTitle">❓ 功能导览：所有功能都在哪里？</div>
+      <button class="btn btn-xs" id="btnCloseGuide" autofocus>✕ 关闭</button>
+    </div>
+    <div class="drawer-body" style="font-size:13.5px;line-height:1.65;">
+      <div style="background:var(--surface-alt);padding:12px;border-radius:8px;border:1px solid var(--border);margin-bottom:10px;">
+        <strong>核心设计原则：</strong>所有电子书原件完整存放在外接硬盘的《中图法》目录里，不按专题拆散；研究专题通过<strong>可随时增删的标签词典</strong>动态筛选聚合。
+      </div>
+      <p><strong>1. 📚 馆藏检索与阅读</strong>（顶部第 1 个标签页）<br/>支持简繁体互通搜索、空格多词联查、<code>-排除词</code>；点击任意书名可打开右侧详情抽屉，进行<strong>星标、批注、生成 Obsidian 读书卡片、转 Markdown、PDF 封面 OCR 识别书名、重命名与移库</strong>。</p>
+      <p><strong>2. 📥 新书查重与入库</strong>（顶部第 2 个标签页）<br/>扫描下载文件夹或任意目录，自动去掉下载水印、比对全库查重、推荐《中图法》分类并一键归档到硬盘。</p>
+      <p><strong>3. 🏷️ 标签体系与词典</strong>（顶部第 3 个标签页）<br/>一键<strong>合并或切换预设词典包</strong>（人文社科、区域史与环境史、AI 与科技、经济与企业文化、极简包），随时新增/删除标签、设置防误标排除词、实时试算命中数，以及导入/导出词典 JSON。</p>
+      <p><strong>4. 🩺 全库看板与体检</strong>（顶部第 4 个标签页）<br/>查看馆藏容量分布、标签命中排行，执行<strong>全库重复书目体检</strong>并安全移入 <code>99_待清理与隔离区</code>。</p>
+      <p><strong>5. 顶部快捷栏</strong><br/>随时一键打开：<strong>外接硬盘大库</strong>、<strong>本地 MD 书库</strong>、<strong>Obsidian 读书卡片</strong>、<strong>桌面 Excel 总表</strong>、<strong>刷新总目</strong>。</p>
+    </div>
+  </dialog>
+
+  <div class="toast-wrap" id="toastWrap" role="status" aria-live="polite"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

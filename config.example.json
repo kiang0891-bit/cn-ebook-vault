@@ -1,0 +1,7 @@
+{
+  "drive_label": "我的移动硬盘",
+  "library_root": "/Volumes/你的硬盘名称",
+  "md_vault": "~/电子书MD库",
+  "excel_path": "~/Desktop/个人电子书综合主控大表.xlsx",
+  "db_path": "./data/master_library.db"
+}

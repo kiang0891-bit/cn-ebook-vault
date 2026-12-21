@@ -1,0 +1,23 @@
+# Local configuration & secrets (NEVER commit)
+config.json
+.env
+*.env
+tag_rules.backup.json
+
+# Personal catalog data, databases & logs
+data/
+runtime/
+backups/
+*.db
+*.db-shm
+*.db-wal
+*.xlsx
+*.log
+
+# Python / OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+._*
+md_translator/jobs/

@@ -1,0 +1,44 @@
+{
+  "preset_id": "minimal_starter",
+  "preset_name": "极简纯净起步包（仅载体分类）",
+  "version": "1.0",
+  "description": "仅保留最基础的 6 种文献体裁标签，适合希望完全从零自行定义专属研究专题标签的用户。",
+  "tags": {
+    "地方志": {
+      "dimension": "文献载体与体裁",
+      "keywords": ["通志", "府志", "县志", "州志", "厅志", "市志", "乡土志", "地方志", "方志", "文史资料"],
+      "path_keywords": ["地方志", "方志"],
+      "exclude_keywords": []
+    },
+    "地图": {
+      "dimension": "文献载体与体裁",
+      "keywords": ["地图", "舆图", "全图", "地形图", "交通图", "政区图", "【地图】", "地图集"],
+      "path_keywords": ["古地图", "地图"],
+      "exclude_keywords": []
+    },
+    "图册": {
+      "dimension": "文献载体与体裁",
+      "keywords": ["图集", "画报", "摄影", "图录", "画册", "老照片", "图史"],
+      "path_keywords": ["画报", "图集", "摄影"],
+      "exclude_keywords": []
+    },
+    "档案史料": {
+      "dimension": "文献载体与体裁",
+      "keywords": ["档案", "史料", "电稿", "调查", "汇编", "实录", "日记", "回忆录", "大事记", "年鉴"],
+      "path_keywords": ["档案", "史料"],
+      "exclude_keywords": []
+    },
+    "期刊报纸": {
+      "dimension": "文献载体与体裁",
+      "keywords": ["杂志", "期刊", "学报", "报纸", "合订本"],
+      "path_keywords": ["期刊与报刊"],
+      "exclude_keywords": []
+    },
+    "大套书": {
+      "dimension": "文献载体与体裁",
+      "keywords": ["全集", "丛书", "套装", "第1卷", "第2卷", "第一卷", "第二卷"],
+      "path_keywords": ["03_大套书与丛书"],
+      "exclude_keywords": []
+    }
+  }
+}
